@@ -1,14 +1,22 @@
 package com.xingtao.okg;
 
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.app.Notification;
 import android.os.Bundle;
 
-import java.util.Locale;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 public class NotificationRelayService extends NotificationListenerService {
+    private static final String PREFS = "okg_notification_dedupe";
+    private static final String SEEN_KEYS = "seen_notification_keys";
+    private static final int MAX_SEEN = 300;
+
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         if (sbn == null || getPackageName().equals(sbn.getPackageName())) return;
@@ -21,15 +29,14 @@ public class NotificationRelayService extends NotificationListenerService {
         CharSequence textValue = extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
         if (textValue == null) textValue = extras.getCharSequence(Notification.EXTRA_TEXT);
 
-        String title = titleValue == null ? "" : titleValue.toString();
-        String text = textValue == null ? "" : textValue.toString();
+        String title = titleValue == null ? "" : titleValue.toString().trim();
+        String text = textValue == null ? "" : textValue.toString().trim();
+        if (title.isEmpty() && text.isEmpty()) return;
 
-        // Ignore persistent proxy/VPN status notifications (traffic counters,
-        // connection state and speed updates). These are refreshed constantly
-        // by proxy apps and should not repeatedly open the dynamic island.
-        if (isProxyStatusNotification(sbn, n, title, text)) return;
-
-        if (title.trim().isEmpty() && text.trim().isEmpty()) return;
+        // A notification that is posted repeatedly with identical content
+        // should open the island only once, including after service restarts.
+        String fingerprint = fingerprint(sbn, title, text);
+        if (wasAlreadyShown(fingerprint)) return;
 
         Intent event = new Intent(this, IslandService.class);
         event.setAction(IslandService.ACTION_SHOW);
@@ -39,26 +46,33 @@ public class NotificationRelayService extends NotificationListenerService {
         else startService(event);
     }
 
-    private boolean isProxyStatusNotification(StatusBarNotification sbn,
-                                               Notification notification,
-                                               String title, String text) {
-        String content = (title + " " + text + " " + sbn.getPackageName())
-                .toLowerCase(Locale.ROOT);
-
-        String[] proxyKeywords = {
-                "edgetunnel", "edge tunnel", "proxy", "vpn", "tunnel",
-                "代理", "代理服务", "代理连接", "流量统计", "上传速度", "下载速度"
-        };
-        for (String keyword : proxyKeywords) {
-            if (content.contains(keyword)) return true;
+    private String fingerprint(StatusBarNotification sbn, String title, String text) {
+        String raw = sbn.getPackageName() + "|" + sbn.getId() + "|" +
+                String.valueOf(sbn.getTag()) + "|" + title + "|" + text;
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(raw.getBytes(StandardCharsets.UTF_8));
+            StringBuilder result = new StringBuilder();
+            for (byte b : digest) result.append(String.format(java.util.Locale.ROOT, "%02x", b));
+            return result.toString();
+        } catch (Exception ignored) {
+            return Integer.toHexString(raw.hashCode());
         }
+    }
 
-        // Also suppress ongoing service notifications that continuously report
-        // network throughput, even when the app uses a different display name.
-        boolean ongoing = (notification.flags & Notification.FLAG_ONGOING_EVENT) != 0;
-        boolean service = Notification.CATEGORY_SERVICE.equals(notification.category);
-        boolean hasTrafficRate = content.matches("(?s).*\\b[0-9]+(?:\\.[0-9]+)?\\s*(?:b/s|kb/s|mb/s|gb/s)\\b.*")
-                || content.contains("↑") || content.contains("↓");
-        return (ongoing || service) && hasTrafficRate;
+    private boolean wasAlreadyShown(String fingerprint) {
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        Set<String> saved = prefs.getStringSet(SEEN_KEYS, null);
+        LinkedHashSet<String> seen = saved == null
+                ? new LinkedHashSet<>() : new LinkedHashSet<>(saved);
+        if (seen.contains(fingerprint)) return true;
+
+        seen.add(fingerprint);
+        while (seen.size() > MAX_SEEN) {
+            String oldest = seen.iterator().next();
+            seen.remove(oldest);
+        }
+        prefs.edit().putStringSet(SEEN_KEYS, seen).apply();
+        return false;
     }
 }
