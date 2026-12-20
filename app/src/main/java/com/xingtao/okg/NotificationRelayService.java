@@ -6,6 +6,8 @@ import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.app.Notification;
 import android.os.Bundle;
+import android.media.session.MediaSession;
+import android.os.Parcelable;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -63,6 +65,12 @@ public class NotificationRelayService extends NotificationListenerService {
                 ? ("call".equals(eventType) ? "来电" : "新通知") : title);
         event.putExtra(IslandService.EXTRA_TEXT, text);
         event.putExtra(IslandService.EXTRA_TYPE, eventType);
+        if ("music".equals(eventType) && android.os.Build.VERSION.SDK_INT >= 21) {
+            Parcelable token = extras.getParcelable(Notification.EXTRA_MEDIA_SESSION);
+            if (token instanceof MediaSession.Token) {
+                event.putExtra(IslandService.EXTRA_MEDIA_TOKEN, token);
+            }
+        }
         if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(event);
         else startService(event);
     }
