@@ -43,17 +43,22 @@ public class IslandService extends Service {
 
     private final BroadcastReceiver battery = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
-            int status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
-            boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-                status == BatteryManager.BATTERY_STATUS_FULL;
-            if (charging) {
-                int level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            if (Intent.ACTION_POWER_CONNECTED.equals(i.getAction())) {
+                int level = getBatteryLevel();
                 showEvent("正在充电", level >= 0 ? "电量 " + level + "%" : "已连接电源", 4500);
-            } else if (island != null && "正在充电".contentEquals(titleView.getText())) {
-                hideIsland();
+            } else if (Intent.ACTION_POWER_DISCONNECTED.equals(i.getAction())) {
+                if (island != null && titleView != null
+                        && "正在充电".contentEquals(titleView.getText())) {
+                    hideIsland();
+                }
             }
         }
     };
+
+    private int getBatteryLevel() {
+        Intent status = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        return status == null ? -1 : status.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+    }
 
     @Override public void onCreate() {
         super.onCreate();
@@ -61,7 +66,10 @@ public class IslandService extends Service {
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         islandSize = getSharedPreferences("okg", MODE_PRIVATE).getInt("island_size", 100);
         islandLength = getSharedPreferences("okg", MODE_PRIVATE).getInt("island_length", 190);
-        registerReceiver(battery, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        IntentFilter powerFilter = new IntentFilter();
+        powerFilter.addAction(Intent.ACTION_POWER_CONNECTED);
+        powerFilter.addAction(Intent.ACTION_POWER_DISCONNECTED);
+        registerReceiver(battery, powerFilter);
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -124,10 +132,14 @@ public class IslandService extends Service {
         island.setScaleY(islandSize / 100f);
         contentLayout.setVisibility(android.view.View.VISIBLE);
         contentLayout.setAlpha(0f);
-        params.width = dp(54);
+        params.width = dp(48);
         wm.updateViewLayout(island, params);
-        animateWidth(dp(54), dp(islandLength), 360, () -> {
-            contentLayout.animate().alpha(1f).setDuration(180).start();
+        island.setScaleX(islandSize / 100f * 0.94f);
+        island.setScaleY(islandSize / 100f * 0.94f);
+        animateWidth(dp(48), dp(islandLength), 420, () -> {
+            island.animate().scaleX(islandSize / 100f).scaleY(islandSize / 100f)
+                .setDuration(150).start();
+            contentLayout.animate().alpha(1f).setDuration(220).start();
         });
         handler.postDelayed(dismiss, duration);
     }
@@ -136,7 +148,7 @@ public class IslandService extends Service {
         island = new LinearLayout(this);
         island.setOrientation(LinearLayout.HORIZONTAL);
         island.setGravity(Gravity.CENTER_VERTICAL);
-        island.setPadding(dp(10), dp(7), dp(14), dp(7));
+        island.setPadding(dp(7), dp(7), dp(7), dp(7));
         // iPhone-style Dynamic Island: clean, solid black capsule.
         islandBackground = new GradientDrawable();
         islandBackground.setColor(Color.BLACK);
@@ -163,7 +175,7 @@ public class IslandService extends Service {
         contentLayout.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams contentParams =
             new LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f);
-        contentParams.leftMargin = dp(10);
+        contentParams.leftMargin = dp(9);
         island.addView(contentLayout, contentParams);
 
         titleView = new TextView(this);
@@ -193,7 +205,7 @@ public class IslandService extends Service {
             : WindowManager.LayoutParams.TYPE_PHONE;
         int windowFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
-        params = new WindowManager.LayoutParams(dp(54), WindowManager.LayoutParams.WRAP_CONTENT,
+        params = new WindowManager.LayoutParams(dp(48), WindowManager.LayoutParams.WRAP_CONTENT,
             type, windowFlags, PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         params.y = dp(8);
@@ -206,7 +218,9 @@ public class IslandService extends Service {
         if (widthAnimator != null) widthAnimator.cancel();
         widthAnimator = ValueAnimator.ofInt(from, to);
         widthAnimator.setDuration(duration);
-        widthAnimator.setInterpolator(new DecelerateInterpolator());
+        widthAnimator.setInterpolator(to > from
+            ? new android.view.animation.OvershootInterpolator(0.55f)
+            : new DecelerateInterpolator());
         widthAnimator.addUpdateListener(animation -> {
             if (island == null || params == null) return;
             params.width = (Integer) animation.getAnimatedValue();
@@ -231,8 +245,11 @@ public class IslandService extends Service {
 
     private void applyDimensions() {
         if (island == null || params == null) return;
-        params.width = island.getVisibility() == android.view.View.VISIBLE ? dp(islandLength) : dp(54);
-        wm.updateViewLayout(island, params);
+        if (widthAnimator == null || !widthAnimator.isRunning()) {
+            params.width = island.getVisibility() == android.view.View.VISIBLE
+                ? dp(islandLength) : dp(48);
+            wm.updateViewLayout(island, params);
+        }
         island.setScaleX(islandSize / 100f);
         island.setScaleY(islandSize / 100f);
         island.post(this::updateCornerRadius);
@@ -243,10 +260,12 @@ public class IslandService extends Service {
         if (widthAnimator != null) widthAnimator.cancel();
         contentLayout.animate().alpha(0f).setDuration(120).start();
         int currentWidth = params.width;
-        animateWidth(currentWidth, dp(54), 280, () -> {
+        animateWidth(currentWidth, dp(48), 300, () -> {
             if (island != null) {
                 island.setVisibility(android.view.View.GONE);
                 island.setAlpha(1f);
+                island.setScaleX(islandSize / 100f);
+                island.setScaleY(islandSize / 100f);
                 contentLayout.setVisibility(android.view.View.INVISIBLE);
             }
         });
