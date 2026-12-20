@@ -137,11 +137,14 @@ public class IslandService extends Service {
         island.setOrientation(LinearLayout.HORIZONTAL);
         island.setGravity(Gravity.CENTER_VERTICAL);
         island.setPadding(dp(10), dp(7), dp(14), dp(7));
-        islandBackground = new GradientDrawable();
-        islandBackground.setColor(Color.BLACK);
+        // Translucent liquid-glass surface with a soft top highlight.
+        islandBackground = new GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[] { 0xD9363A40, 0xC91A1D23, 0xD91F2228 });
         islandBackground.setCornerRadius(dp(40));
-        islandBackground.setStroke(dp(1), 0xFF252525);
+        islandBackground.setStroke(dp(1), 0x66FFFFFF);
         island.setBackground(islandBackground);
+        island.setElevation(dp(14));
         island.addOnLayoutChangeListener((v, left, top, right, bottom,
                 oldLeft, oldTop, oldRight, oldBottom) -> updateCornerRadius());
 
@@ -152,8 +155,8 @@ public class IslandService extends Service {
         iconView.setGravity(Gravity.CENTER);
         GradientDrawable iconBg = new GradientDrawable();
         iconBg.setShape(GradientDrawable.OVAL);
-        iconBg.setColor(0xFF101A17);
-        iconBg.setStroke(dp(2), 0xFF35D66F);
+        iconBg.setColor(0xB8203029);
+        iconBg.setStroke(dp(1), 0xAAFFFFFF);
         iconView.setBackground(iconBg);
         island.addView(iconView, new LinearLayout.LayoutParams(dp(34), dp(34)));
 
@@ -190,9 +193,17 @@ public class IslandService extends Service {
 
         int type = Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             : WindowManager.LayoutParams.TYPE_PHONE;
+        int windowFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+        if (Build.VERSION.SDK_INT >= 31) {
+            windowFlags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+        }
         params = new WindowManager.LayoutParams(dp(54), WindowManager.LayoutParams.WRAP_CONTENT,
-            type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
+            type, windowFlags, PixelFormat.TRANSLUCENT);
+        if (Build.VERSION.SDK_INT >= 31) {
+            // Android 12+ applies real background blur when the system allows it.
+            params.setBlurBehindRadius(dp(26));
+        }
         params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         params.y = dp(8);
         island.setVisibility(android.view.View.GONE);
