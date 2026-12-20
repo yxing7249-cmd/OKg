@@ -14,6 +14,8 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.animation.ValueAnimator;
+import android.view.animation.DecelerateInterpolator;
 import android.view.Gravity;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
@@ -29,7 +31,9 @@ public class IslandService extends Service {
 
     private WindowManager wm;
     private LinearLayout island;
-    private TextView titleView, detailView;
+    private TextView titleView, detailView, iconView;
+    private LinearLayout contentLayout;
+    private ValueAnimator widthAnimator;
     private WindowManager.LayoutParams params;
     private GradientDrawable islandBackground;
     private int islandSize = 100, islandLength = 190;
@@ -109,56 +113,84 @@ public class IslandService extends Service {
     private void showEvent(String title, String detail, long duration) {
         handler.removeCallbacks(dismiss);
         if (island == null) createIsland();
+        if (widthAnimator != null) widthAnimator.cancel();
         titleView.setText(title);
         detailView.setText(detail);
         detailView.setVisibility(detail == null || detail.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
         expanded = false;
         island.setVisibility(android.view.View.VISIBLE);
-        island.setAlpha(0f);
-        island.setScaleX(0.72f * islandSize / 100f);
-        island.setScaleY(0.72f * islandSize / 100f);
-        island.animate().alpha(1f).scaleX(islandSize / 100f).scaleY(islandSize / 100f)
-            .setDuration(260).start();
-        island.post(this::updateCornerRadius);
+        island.setAlpha(1f);
+        island.setScaleX(islandSize / 100f);
+        island.setScaleY(islandSize / 100f);
+        contentLayout.setVisibility(android.view.View.VISIBLE);
+        contentLayout.setAlpha(0f);
+        params.width = dp(54);
+        wm.updateViewLayout(island, params);
+        animateWidth(dp(54), dp(islandLength), 360, () -> {
+            contentLayout.animate().alpha(1f).setDuration(180).start();
+        });
         handler.postDelayed(dismiss, duration);
     }
 
     private void createIsland() {
         island = new LinearLayout(this);
-        island.setOrientation(LinearLayout.VERTICAL);
-        island.setGravity(Gravity.CENTER);
-        island.setPadding(dp(18), dp(10), dp(18), dp(10));
+        island.setOrientation(LinearLayout.HORIZONTAL);
+        island.setGravity(Gravity.CENTER_VERTICAL);
+        island.setPadding(dp(10), dp(7), dp(14), dp(7));
         islandBackground = new GradientDrawable();
         islandBackground.setColor(Color.BLACK);
-        islandBackground.setCornerRadius(dp(32));
+        islandBackground.setCornerRadius(dp(40));
         islandBackground.setStroke(dp(1), 0xFF252525);
         island.setBackground(islandBackground);
         island.addOnLayoutChangeListener((v, left, top, right, bottom,
                 oldLeft, oldTop, oldRight, oldBottom) -> updateCornerRadius());
 
+        iconView = new TextView(this);
+        iconView.setText("⚡");
+        iconView.setTextColor(0xFF35D66F);
+        iconView.setTextSize(19);
+        iconView.setGravity(Gravity.CENTER);
+        GradientDrawable iconBg = new GradientDrawable();
+        iconBg.setShape(GradientDrawable.OVAL);
+        iconBg.setColor(0xFF101A17);
+        iconBg.setStroke(dp(2), 0xFF35D66F);
+        iconView.setBackground(iconBg);
+        island.addView(iconView, new LinearLayout.LayoutParams(dp(34), dp(34)));
+
+        contentLayout = new LinearLayout(this);
+        contentLayout.setOrientation(LinearLayout.VERTICAL);
+        contentLayout.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams contentParams =
+            new LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f);
+        contentParams.leftMargin = dp(10);
+        island.addView(contentLayout, contentParams);
+
         titleView = new TextView(this);
         titleView.setTextColor(Color.WHITE);
         titleView.setTextSize(13);
         titleView.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        island.addView(titleView);
+        titleView.setSingleLine(true);
+        contentLayout.addView(titleView);
 
         detailView = new TextView(this);
         detailView.setTextColor(0xFFCCCCCC);
         detailView.setTextSize(11);
-        island.addView(detailView);
+        detailView.setSingleLine(true);
+        contentLayout.addView(detailView);
+        contentLayout.setVisibility(android.view.View.INVISIBLE);
 
         island.setOnClickListener(v -> {
             expanded = !expanded;
             detailView.setVisibility(expanded ? android.view.View.VISIBLE : android.view.View.GONE);
-            island.animate().scaleX((expanded ? 1.08f : 1f) * islandSize / 100f)
-                .scaleY((expanded ? 1.08f : 1f) * islandSize / 100f).setDuration(180).start();
+            island.animate().scaleY((expanded ? 1.08f : 1f) * islandSize / 100f)
+                .setDuration(180).start();
             handler.removeCallbacks(dismiss);
             handler.postDelayed(dismiss, expanded ? 8000 : 4000);
         });
 
         int type = Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             : WindowManager.LayoutParams.TYPE_PHONE;
-        params = new WindowManager.LayoutParams(dp(islandLength), WindowManager.LayoutParams.WRAP_CONTENT,
+        params = new WindowManager.LayoutParams(dp(54), WindowManager.LayoutParams.WRAP_CONTENT,
             type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
@@ -166,6 +198,27 @@ public class IslandService extends Service {
         island.setVisibility(android.view.View.GONE);
         wm.addView(island, params);
         applyDimensions();
+    }
+
+    private void animateWidth(int from, int to, long duration, Runnable endAction) {
+        if (widthAnimator != null) widthAnimator.cancel();
+        widthAnimator = ValueAnimator.ofInt(from, to);
+        widthAnimator.setDuration(duration);
+        widthAnimator.setInterpolator(new DecelerateInterpolator());
+        widthAnimator.addUpdateListener(animation -> {
+            if (island == null || params == null) return;
+            params.width = (Integer) animation.getAnimatedValue();
+            try {
+                wm.updateViewLayout(island, params);
+                updateCornerRadius();
+            } catch (Exception ignored) {}
+        });
+        if (endAction != null) widthAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                if (widthAnimator == animation) endAction.run();
+            }
+        });
+        widthAnimator.start();
     }
 
     private void updateCornerRadius() {
@@ -176,7 +229,7 @@ public class IslandService extends Service {
 
     private void applyDimensions() {
         if (island == null || params == null) return;
-        params.width = dp(islandLength);
+        params.width = island.getVisibility() == android.view.View.VISIBLE ? dp(islandLength) : dp(54);
         wm.updateViewLayout(island, params);
         island.setScaleX(islandSize / 100f);
         island.setScaleY(islandSize / 100f);
@@ -184,12 +237,17 @@ public class IslandService extends Service {
     }
 
     private void hideIsland() {
-        if (island == null) return;
-        island.animate().alpha(0f).scaleX(0.72f * islandSize / 100f)
-            .scaleY(0.72f * islandSize / 100f).setDuration(220)
-            .withEndAction(() -> {
-                if (island != null) island.setVisibility(android.view.View.GONE);
-            }).start();
+        if (island == null || island.getVisibility() != android.view.View.VISIBLE) return;
+        if (widthAnimator != null) widthAnimator.cancel();
+        contentLayout.animate().alpha(0f).setDuration(120).start();
+        int currentWidth = params.width;
+        animateWidth(currentWidth, dp(54), 280, () -> {
+            if (island != null) {
+                island.setVisibility(android.view.View.GONE);
+                island.setAlpha(1f);
+                contentLayout.setVisibility(android.view.View.INVISIBLE);
+            }
+        });
     }
 
     private int dp(int v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
