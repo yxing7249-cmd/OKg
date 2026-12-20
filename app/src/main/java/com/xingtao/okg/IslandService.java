@@ -120,8 +120,8 @@ public class IslandService extends Service {
         params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         params.y = dp(8);
         island = capsule;
-        applyDimensions();
         wm.addView(island, params);
+        applyDimensions();
     }
 
     private void applyDimensions() {
