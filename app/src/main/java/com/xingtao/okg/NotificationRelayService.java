@@ -8,6 +8,8 @@ import android.app.Notification;
 import android.os.Bundle;
 import android.media.session.MediaSession;
 import android.os.Parcelable;
+import android.app.PendingIntent;
+import java.util.Locale;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -65,6 +67,18 @@ public class NotificationRelayService extends NotificationListenerService {
                 ? ("call".equals(eventType) ? "来电" : "新通知") : title);
         event.putExtra(IslandService.EXTRA_TEXT, text);
         event.putExtra(IslandService.EXTRA_TYPE, eventType);
+        if ("call".equals(eventType) && n.actions != null) {
+            for (Notification.Action action : n.actions) {
+                if (action == null || action.actionIntent == null || action.title == null) continue;
+                String label = action.title.toString().toLowerCase(Locale.ROOT);
+                if (label.contains("接听") || label.contains("answer") || label.contains("accept")) {
+                    event.putExtra(IslandService.EXTRA_CALL_ANSWER, action.actionIntent);
+                } else if (label.contains("拒绝") || label.contains("挂断") ||
+                        label.contains("decline") || label.contains("reject") || label.contains("hang up")) {
+                    event.putExtra(IslandService.EXTRA_CALL_DECLINE, action.actionIntent);
+                }
+            }
+        }
         if ("music".equals(eventType) && android.os.Build.VERSION.SDK_INT >= 21) {
             Parcelable token = extras.getParcelable(Notification.EXTRA_MEDIA_SESSION);
             if (token instanceof MediaSession.Token) {
