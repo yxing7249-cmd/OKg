@@ -137,12 +137,10 @@ public class IslandService extends Service {
         island.setOrientation(LinearLayout.HORIZONTAL);
         island.setGravity(Gravity.CENTER_VERTICAL);
         island.setPadding(dp(10), dp(7), dp(14), dp(7));
-        // Translucent liquid-glass surface with a soft top highlight.
-        islandBackground = new GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[] { 0xD9363A40, 0xC91A1D23, 0xD91F2228 });
+        // iPhone-style Dynamic Island: clean, solid black capsule.
+        islandBackground = new GradientDrawable();
+        islandBackground.setColor(Color.BLACK);
         islandBackground.setCornerRadius(dp(40));
-        islandBackground.setStroke(dp(1), 0x66FFFFFF);
         island.setBackground(islandBackground);
         island.setElevation(dp(14));
         island.addOnLayoutChangeListener((v, left, top, right, bottom,
@@ -155,8 +153,8 @@ public class IslandService extends Service {
         iconView.setGravity(Gravity.CENTER);
         GradientDrawable iconBg = new GradientDrawable();
         iconBg.setShape(GradientDrawable.OVAL);
-        iconBg.setColor(0xB8203029);
-        iconBg.setStroke(dp(1), 0xAAFFFFFF);
+        iconBg.setColor(Color.BLACK);
+        iconBg.setStroke(0, Color.TRANSPARENT);
         iconView.setBackground(iconBg);
         island.addView(iconView, new LinearLayout.LayoutParams(dp(34), dp(34)));
 
@@ -195,15 +193,8 @@ public class IslandService extends Service {
             : WindowManager.LayoutParams.TYPE_PHONE;
         int windowFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
-        if (Build.VERSION.SDK_INT >= 31) {
-            windowFlags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
-        }
         params = new WindowManager.LayoutParams(dp(54), WindowManager.LayoutParams.WRAP_CONTENT,
             type, windowFlags, PixelFormat.TRANSLUCENT);
-        if (Build.VERSION.SDK_INT >= 31) {
-            // Android 12+ applies real background blur when the system allows it.
-            params.setBlurBehindRadius(dp(26));
-        }
         params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         params.y = dp(8);
         island.setVisibility(android.view.View.GONE);
