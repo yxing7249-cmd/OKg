@@ -11,32 +11,41 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.BatteryManager;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.view.Gravity;
-import android.view.View;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 public class IslandService extends Service {
     public static final String ACTION_RESIZE = "com.xingtao.okg.RESIZE";
+    public static final String ACTION_SHOW = "com.xingtao.okg.SHOW";
     public static final String EXTRA_SIZE = "island_size";
     public static final String EXTRA_LENGTH = "island_length";
+    public static final String EXTRA_TITLE = "event_title";
+    public static final String EXTRA_TEXT = "event_text";
+
     private WindowManager wm;
-    private View island;
-    private TextView label;
-    private boolean expanded = false;
-    private int islandSize = 100;
-    private int islandLength = 190;
+    private LinearLayout island;
+    private TextView titleView, detailView;
     private WindowManager.LayoutParams params;
+    private int islandSize = 100, islandLength = 190;
+    private boolean expanded = false;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable dismiss = () -> hideIsland();
 
     private final BroadcastReceiver battery = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
-            int level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
             int status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
-            if (label != null && level >= 0 && !expanded) {
-                label.setText(status == BatteryManager.BATTERY_STATUS_CHARGING ||
-                    status == BatteryManager.BATTERY_STATUS_FULL ? "⚡ 正在充电 · " + level + "%" : "电量 " + level + "%");
+            boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == BatteryManager.BATTERY_STATUS_FULL;
+            if (charging) {
+                int level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+                showEvent("正在充电", level >= 0 ? "电量 " + level + "%" : "已连接电源", 4500);
+            } else if (island != null && "正在充电".contentEquals(titleView.getText())) {
+                hideIsland();
             }
         }
     };
@@ -47,7 +56,6 @@ public class IslandService extends Service {
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         islandSize = getSharedPreferences("okg", MODE_PRIVATE).getInt("island_size", 100);
         islandLength = getSharedPreferences("okg", MODE_PRIVATE).getInt("island_length", 190);
-        showIsland();
         registerReceiver(battery, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
     }
 
@@ -67,6 +75,12 @@ public class IslandService extends Service {
                     .putInt("island_size", islandSize).putInt("island_length", islandLength).apply();
                 applyDimensions();
             }
+            if (ACTION_SHOW.equals(intent.getAction())) {
+                String title = intent.getStringExtra(EXTRA_TITLE);
+                String body = intent.getStringExtra(EXTRA_TEXT);
+                showEvent(title == null || title.trim().isEmpty() ? "新通知" : title,
+                    body == null ? "" : body, 5000);
+            }
         }
         return START_STICKY;
     }
@@ -76,7 +90,7 @@ public class IslandService extends Service {
     private void createForegroundNotification() {
         if (Build.VERSION.SDK_INT >= 26) {
             android.app.NotificationChannel channel = new android.app.NotificationChannel(
-                "okg_island", "OKg 灵动岛服务", android.app.NotificationManager.IMPORTANCE_MIN);
+                "okg_island", "OKg 后台事件监听", android.app.NotificationManager.IMPORTANCE_MIN);
             android.app.NotificationManager manager =
                 (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             manager.createNotificationChannel(channel);
@@ -85,41 +99,67 @@ public class IslandService extends Service {
             ? new android.app.Notification.Builder(this, "okg_island")
             : new android.app.Notification.Builder(this);
         builder.setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("OKg 灵动岛正在运行")
-            .setContentText("灵动岛正在运行")
+            .setContentTitle("OKg 动态灵动岛已启用")
+            .setContentText("仅在通知或充电等事件发生时显示胶囊")
             .setOngoing(true);
         startForeground(1001, builder.build());
     }
 
-    private void showIsland() {
-        if (island != null) return;
-        LinearLayout capsule = new LinearLayout(this);
-        capsule.setGravity(Gravity.CENTER);
-        capsule.setOrientation(LinearLayout.HORIZONTAL);
-        capsule.setPadding(dp(18), dp(9), dp(18), dp(9));
+    private void showEvent(String title, String detail, long duration) {
+        handler.removeCallbacks(dismiss);
+        if (island == null) createIsland();
+        titleView.setText(title);
+        detailView.setText(detail);
+        detailView.setVisibility(detail == null || detail.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
+        expanded = false;
+        island.setVisibility(android.view.View.VISIBLE);
+        island.setAlpha(0f);
+        island.setScaleX(0.72f * islandSize / 100f);
+        island.setScaleY(0.72f * islandSize / 100f);
+        island.animate().alpha(1f).scaleX(islandSize / 100f).scaleY(islandSize / 100f)
+            .setDuration(260).start();
+        handler.postDelayed(dismiss, duration);
+    }
+
+    private void createIsland() {
+        island = new LinearLayout(this);
+        island.setOrientation(LinearLayout.VERTICAL);
+        island.setGravity(Gravity.CENTER);
+        island.setPadding(dp(18), dp(10), dp(18), dp(10));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Color.BLACK);
-        bg.setCornerRadius(dp(40));
-        bg.setStroke(dp(1), 0xFF292929);
-        capsule.setBackground(bg);
+        bg.setCornerRadius(dp(32));
+        bg.setStroke(dp(1), 0xFF252525);
+        island.setBackground(bg);
 
-        label = new TextView(this);
-        label.setText("OKg · 灵动岛");
-        label.setTextColor(Color.WHITE);
-        label.setTextSize(12);
-        label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        capsule.addView(label);
-        capsule.setOnClickListener(v -> toggle());
+        titleView = new TextView(this);
+        titleView.setTextColor(Color.WHITE);
+        titleView.setTextSize(13);
+        titleView.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        island.addView(titleView);
+
+        detailView = new TextView(this);
+        detailView.setTextColor(0xFFCCCCCC);
+        detailView.setTextSize(11);
+        island.addView(detailView);
+
+        island.setOnClickListener(v -> {
+            expanded = !expanded;
+            detailView.setVisibility(expanded ? android.view.View.VISIBLE : android.view.View.GONE);
+            island.animate().scaleX((expanded ? 1.08f : 1f) * islandSize / 100f)
+                .scaleY((expanded ? 1.08f : 1f) * islandSize / 100f).setDuration(180).start();
+            handler.removeCallbacks(dismiss);
+            handler.postDelayed(dismiss, expanded ? 8000 : 4000);
+        });
 
         int type = Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             : WindowManager.LayoutParams.TYPE_PHONE;
-        params = new WindowManager.LayoutParams(
-            dp(islandLength), WindowManager.LayoutParams.WRAP_CONTENT,
+        params = new WindowManager.LayoutParams(dp(islandLength), WindowManager.LayoutParams.WRAP_CONTENT,
             type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         params.y = dp(8);
-        island = capsule;
+        island.setVisibility(android.view.View.GONE);
         wm.addView(island, params);
         applyDimensions();
     }
@@ -132,18 +172,23 @@ public class IslandService extends Service {
         island.setScaleY(islandSize / 100f);
     }
 
-    private void toggle() {
-        expanded = !expanded;
-        label.setText(expanded ? "OKg 灵动岛  •  点击收起" : "OKg · 灵动岛");
-        island.animate().scaleX((expanded ? 1.12f : 1f) * islandSize / 100f)
-            .scaleY((expanded ? 1.12f : 1f) * islandSize / 100f).setDuration(180).start();
+    private void hideIsland() {
+        if (island == null) return;
+        island.animate().alpha(0f).scaleX(0.72f * islandSize / 100f)
+            .scaleY(0.72f * islandSize / 100f).setDuration(220)
+            .withEndAction(() -> {
+                if (island != null) island.setVisibility(android.view.View.GONE);
+            }).start();
     }
 
     private int dp(int v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
 
     @Override public void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
         try { unregisterReceiver(battery); } catch (Exception ignored) {}
-        if (wm != null && island != null) wm.removeView(island);
+        if (wm != null && island != null) {
+            try { wm.removeView(island); } catch (Exception ignored) {}
+        }
         island = null;
         super.onDestroy();
     }
