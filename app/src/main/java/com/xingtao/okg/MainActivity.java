@@ -9,6 +9,7 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
@@ -30,11 +31,16 @@ public class MainActivity extends Activity {
         root.addView(title);
 
         TextView intro = new TextView(this);
-        intro.setText("为手机顶部添加动态胶囊。首次使用需要授予悬浮窗权限；通知预览需要单独开启通知读取权限。");
+        intro.setText("调整灵动岛整体大小和横向长度，设置会自动保存并实时生效。");
         intro.setTextSize(15);
         intro.setTextColor(0xFFCCCCCC);
         intro.setPadding(0, 18, 0, 24);
         root.addView(intro);
+
+        int savedSize = getSharedPreferences("okg", MODE_PRIVATE).getInt("island_size", 100);
+        int savedLength = getSharedPreferences("okg", MODE_PRIVATE).getInt("island_length", 190);
+        addSlider(root, "整体大小", savedSize, 70, 150, "%", false);
+        addSlider(root, "横向长度", savedLength, 120, 320, " dp", true);
 
         Button permission = new Button(this);
         permission.setText("授予悬浮窗权限");
@@ -71,13 +77,47 @@ public class MainActivity extends Activity {
         refresh();
     }
 
+    private void addSlider(LinearLayout root, String title, int value, int min, int max,
+                           String suffix, boolean length) {
+        TextView heading = new TextView(this);
+        heading.setText(title + "：" + value + suffix);
+        heading.setTextColor(0xFFFFFFFF);
+        heading.setTextSize(16);
+        heading.setPadding(0, 12, 0, 0);
+        root.addView(heading);
+
+        SeekBar seek = new SeekBar(this);
+        seek.setMax(max - min);
+        seek.setProgress(value - min);
+        root.addView(seek);
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                int current = progress + min;
+                heading.setText(title + "：" + current + suffix);
+                getSharedPreferences("okg", MODE_PRIVATE).edit()
+                    .putInt(length ? "island_length" : "island_size", current).apply();
+                Intent update = new Intent(MainActivity.this, IslandService.class);
+                update.putExtra(length ? IslandService.EXTRA_LENGTH : IslandService.EXTRA_SIZE, current);
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(update);
+                else startService(update);
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {}
+        });
+    }
+
     private void startIsland() {
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
             status.setText("请先授予悬浮窗权限。");
             return;
         }
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(new Intent(this, IslandService.class));
-        else startService(new Intent(this, IslandService.class));
+        Intent service = new Intent(this, IslandService.class);
+        service.putExtra(IslandService.EXTRA_SIZE,
+            getSharedPreferences("okg", MODE_PRIVATE).getInt("island_size", 100));
+        service.putExtra(IslandService.EXTRA_LENGTH,
+            getSharedPreferences("okg", MODE_PRIVATE).getInt("island_length", 190));
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
+        else startService(service);
         status.setText("灵动岛服务已启动。");
     }
 
