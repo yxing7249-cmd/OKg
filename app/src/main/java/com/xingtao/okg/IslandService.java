@@ -31,6 +31,7 @@ public class IslandService extends Service {
     private LinearLayout island;
     private TextView titleView, detailView;
     private WindowManager.LayoutParams params;
+    private GradientDrawable islandBackground;
     private int islandSize = 100, islandLength = 190;
     private boolean expanded = false;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -118,6 +119,7 @@ public class IslandService extends Service {
         island.setScaleY(0.72f * islandSize / 100f);
         island.animate().alpha(1f).scaleX(islandSize / 100f).scaleY(islandSize / 100f)
             .setDuration(260).start();
+        island.post(this::updateCornerRadius);
         handler.postDelayed(dismiss, duration);
     }
 
@@ -126,11 +128,13 @@ public class IslandService extends Service {
         island.setOrientation(LinearLayout.VERTICAL);
         island.setGravity(Gravity.CENTER);
         island.setPadding(dp(18), dp(10), dp(18), dp(10));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.BLACK);
-        bg.setCornerRadius(dp(32));
-        bg.setStroke(dp(1), 0xFF252525);
-        island.setBackground(bg);
+        islandBackground = new GradientDrawable();
+        islandBackground.setColor(Color.BLACK);
+        islandBackground.setCornerRadius(dp(32));
+        islandBackground.setStroke(dp(1), 0xFF252525);
+        island.setBackground(islandBackground);
+        island.addOnLayoutChangeListener((v, left, top, right, bottom,
+                oldLeft, oldTop, oldRight, oldBottom) -> updateCornerRadius());
 
         titleView = new TextView(this);
         titleView.setTextColor(Color.WHITE);
@@ -164,12 +168,19 @@ public class IslandService extends Service {
         applyDimensions();
     }
 
+    private void updateCornerRadius() {
+        if (island == null || islandBackground == null) return;
+        int height = island.getHeight();
+        if (height > 0) islandBackground.setCornerRadius(height / 2f);
+    }
+
     private void applyDimensions() {
         if (island == null || params == null) return;
         params.width = dp(islandLength);
         wm.updateViewLayout(island, params);
         island.setScaleX(islandSize / 100f);
         island.setScaleY(islandSize / 100f);
+        island.post(this::updateCornerRadius);
     }
 
     private void hideIsland() {
