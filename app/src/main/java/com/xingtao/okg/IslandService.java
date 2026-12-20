@@ -1,6 +1,7 @@
 package com.xingtao.okg;
 
 import android.app.Service;
+import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -33,6 +34,8 @@ public class IslandService extends Service {
     public static final String EXTRA_TEXT = "event_text";
     public static final String EXTRA_TYPE = "event_type";
     public static final String EXTRA_MEDIA_TOKEN = "media_token";
+    public static final String EXTRA_CALL_ANSWER = "call_answer";
+    public static final String EXTRA_CALL_DECLINE = "call_decline";
 
     private WindowManager wm;
     private LinearLayout island;
@@ -40,6 +43,8 @@ public class IslandService extends Service {
     private LinearLayout contentLayout;
     private TextView mediaControl;
     private MediaController mediaController;
+    private TextView answerControl, declineControl;
+    private PendingIntent answerAction, declineAction;
     private ValueAnimator widthAnimator;
     private WindowManager.LayoutParams params;
     private GradientDrawable islandBackground;
@@ -104,6 +109,8 @@ public class IslandService extends Service {
                     MediaSession.Token token = intent.getParcelableExtra(EXTRA_MEDIA_TOKEN);
                     mediaController = token == null ? null : new MediaController(this, token);
                 }
+                answerAction = intent.getParcelableExtra(EXTRA_CALL_ANSWER);
+                declineAction = intent.getParcelableExtra(EXTRA_CALL_DECLINE);
                 showEvent(title == null || title.trim().isEmpty() ? "新通知" : title,
                     body == null ? "" : body, 5000,
                     type == null ? "notification" : type);
@@ -158,6 +165,7 @@ public class IslandService extends Service {
         }
         detailView.setVisibility(detail == null || detail.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
         updateMediaControl();
+        updateCallControls();
         expanded = false;
         island.setVisibility(android.view.View.VISIBLE);
         island.setAlpha(1f);
@@ -220,6 +228,24 @@ public class IslandService extends Service {
         mediaControl.setOnClickListener(v -> toggleMediaPlayback());
         island.addView(mediaControl, new LinearLayout.LayoutParams(dp(34), dp(34)));
 
+        answerControl = new TextView(this);
+        answerControl.setText("接听");
+        answerControl.setTextColor(0xFF35D66F);
+        answerControl.setTextSize(11);
+        answerControl.setGravity(Gravity.CENTER);
+        answerControl.setVisibility(android.view.View.GONE);
+        answerControl.setOnClickListener(v -> sendCallAction(answerAction));
+        island.addView(answerControl, new LinearLayout.LayoutParams(dp(40), dp(34)));
+
+        declineControl = new TextView(this);
+        declineControl.setText("拒绝");
+        declineControl.setTextColor(0xFFFF6666);
+        declineControl.setTextSize(11);
+        declineControl.setGravity(Gravity.CENTER);
+        declineControl.setVisibility(android.view.View.GONE);
+        declineControl.setOnClickListener(v -> sendCallAction(declineAction));
+        island.addView(declineControl, new LinearLayout.LayoutParams(dp(40), dp(34)));
+
         titleView = new TextView(this);
         titleView.setTextColor(Color.WHITE);
         titleView.setTextSize(13);
@@ -280,6 +306,20 @@ public class IslandService extends Service {
             else mediaController.getTransportControls().play();
         } catch (Exception ignored) {}
         mediaControl.postDelayed(this::refreshMediaIcon, 300);
+    }
+
+    private void updateCallControls() {
+        if (answerControl == null) return;
+        boolean call = "call".equals(currentType);
+        answerControl.setVisibility(call && answerAction != null ? android.view.View.VISIBLE : android.view.View.GONE);
+        declineControl.setVisibility(call && declineAction != null ? android.view.View.VISIBLE : android.view.View.GONE);
+    }
+
+    private void sendCallAction(PendingIntent action) {
+        if (action == null) return;
+        try { action.send(); } catch (PendingIntent.CanceledException ignored) {}
+        handler.removeCallbacks(dismiss);
+        handler.postDelayed(dismiss, 1000);
     }
 
     private void animateWidth(int from, int to, long duration, Runnable endAction) {
