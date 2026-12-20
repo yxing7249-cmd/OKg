@@ -49,10 +49,20 @@ public class NotificationRelayService extends NotificationListenerService {
         }
         if (wasAlreadyShown(fingerprint)) return;
 
+        String eventType = "notification";
+        if (Notification.CATEGORY_CALL.equals(n.category)) {
+            eventType = "call";
+        } else if (Notification.CATEGORY_TRANSPORT.equals(n.category)
+                || extras.containsKey("android.mediaSession")) {
+            eventType = "music";
+        }
+
         Intent event = new Intent(this, IslandService.class);
         event.setAction(IslandService.ACTION_SHOW);
-        event.putExtra(IslandService.EXTRA_TITLE, title.isEmpty() ? "新通知" : title);
+        event.putExtra(IslandService.EXTRA_TITLE, title.isEmpty()
+                ? ("call".equals(eventType) ? "来电" : "新通知") : title);
         event.putExtra(IslandService.EXTRA_TEXT, text);
+        event.putExtra(IslandService.EXTRA_TYPE, eventType);
         if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(event);
         else startService(event);
     }
