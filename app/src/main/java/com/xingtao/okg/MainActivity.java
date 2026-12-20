@@ -14,7 +14,6 @@ import android.widget.TextView;
 
 public class MainActivity extends Activity {
     private TextView status;
-    private static final int OVERLAY_REQ = 410;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -31,7 +30,7 @@ public class MainActivity extends Activity {
         root.addView(title);
 
         TextView intro = new TextView(this);
-        intro.setText("调整灵动岛整体大小和横向长度，设置会自动保存并实时生效。");
+        intro.setText("胶囊平时隐藏，仅在通知和充电等事件发生时动态出现。");
         intro.setTextSize(15);
         intro.setTextColor(0xFFCCCCCC);
         intro.setPadding(0, 18, 0, 24);
@@ -48,7 +47,7 @@ public class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
                 Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:" + getPackageName()));
-                startActivityForResult(i, OVERLAY_REQ);
+                startActivity(i);
             } else startIsland();
         });
         root.addView(permission);
@@ -59,12 +58,12 @@ public class MainActivity extends Activity {
         root.addView(notification);
 
         Button start = new Button(this);
-        start.setText("启动灵动岛");
+        start.setText("启用动态灵动岛");
         start.setOnClickListener(v -> startIsland());
         root.addView(start);
 
         Button stop = new Button(this);
-        stop.setText("关闭灵动岛");
+        stop.setText("关闭动态灵动岛");
         stop.setOnClickListener(v -> stopService(new Intent(this, IslandService.class)));
         root.addView(stop);
 
@@ -118,7 +117,7 @@ public class MainActivity extends Activity {
             getSharedPreferences("okg", MODE_PRIVATE).getInt("island_length", 190));
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
         else startService(service);
-        status.setText("灵动岛服务已启动。");
+        status.setText("动态灵动岛已启用；胶囊不会常驻显示。请另外开启通知读取权限。");
     }
 
     private void refresh() {
