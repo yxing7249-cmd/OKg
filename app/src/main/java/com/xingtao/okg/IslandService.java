@@ -36,9 +36,28 @@ public class IslandService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
+        createForegroundNotification();
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         showIsland();
         registerReceiver(battery, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+    }
+
+    private void createForegroundNotification() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            android.app.NotificationChannel channel = new android.app.NotificationChannel(
+                "okg_island", "OKg 灵动岛服务", android.app.NotificationManager.IMPORTANCE_MIN);
+            android.app.NotificationManager manager =
+                (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            manager.createNotificationChannel(channel);
+        }
+        android.app.Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+            ? new android.app.Notification.Builder(this, "okg_island")
+            : new android.app.Notification.Builder(this);
+        builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("OKg 灵动岛正在运行")
+            .setContentText("点击应用可关闭灵动岛")
+            .setOngoing(true);
+        startForeground(1001, builder.build());
     }
 
     private void showIsland() {
