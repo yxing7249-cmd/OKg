@@ -33,9 +33,20 @@ public class NotificationRelayService extends NotificationListenerService {
         String text = textValue == null ? "" : textValue.toString().trim();
         if (title.isEmpty() && text.isEmpty()) return;
 
-        // A notification that is posted repeatedly with identical content
-        // should open the island only once, including after service restarts.
-        String fingerprint = fingerprint(sbn, title, text);
+        // Persistent/ongoing notifications (for example VPN connection status)
+        // often update their text, traffic counters or connection duration.
+        // Deduplicate these by notification identity, not by changing content.
+        // Ordinary notifications keep content-based deduplication.
+        String fingerprint;
+        boolean ongoing = (n.flags & Notification.FLAG_ONGOING_EVENT) != 0
+                || (n.flags & Notification.FLAG_NO_CLEAR) != 0
+                || Notification.CATEGORY_SERVICE.equals(n.category)
+                || Notification.CATEGORY_PROGRESS.equals(n.category);
+        if (ongoing) {
+            fingerprint = "ongoing:" + sbn.getKey();
+        } else {
+            fingerprint = "content:" + fingerprint(sbn, title, text);
+        }
         if (wasAlreadyShown(fingerprint)) return;
 
         Intent event = new Intent(this, IslandService.class);
