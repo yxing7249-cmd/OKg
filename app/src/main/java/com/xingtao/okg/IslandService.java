@@ -10,6 +10,9 @@ import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.BatteryManager;
+import android.media.session.MediaController;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -29,11 +32,14 @@ public class IslandService extends Service {
     public static final String EXTRA_TITLE = "event_title";
     public static final String EXTRA_TEXT = "event_text";
     public static final String EXTRA_TYPE = "event_type";
+    public static final String EXTRA_MEDIA_TOKEN = "media_token";
 
     private WindowManager wm;
     private LinearLayout island;
     private TextView titleView, detailView, iconView;
     private LinearLayout contentLayout;
+    private TextView mediaControl;
+    private MediaController mediaController;
     private ValueAnimator widthAnimator;
     private WindowManager.LayoutParams params;
     private GradientDrawable islandBackground;
@@ -94,6 +100,10 @@ public class IslandService extends Service {
                 String title = intent.getStringExtra(EXTRA_TITLE);
                 String body = intent.getStringExtra(EXTRA_TEXT);
                 String type = intent.getStringExtra(EXTRA_TYPE);
+                if (Build.VERSION.SDK_INT >= 21) {
+                    MediaSession.Token token = intent.getParcelableExtra(EXTRA_MEDIA_TOKEN);
+                    mediaController = token == null ? null : new MediaController(this, token);
+                }
                 showEvent(title == null || title.trim().isEmpty() ? "新通知" : title,
                     body == null ? "" : body, 5000,
                     type == null ? "notification" : type);
@@ -147,6 +157,7 @@ public class IslandService extends Service {
             iconView.setTextColor(0xFFFFFFFF);
         }
         detailView.setVisibility(detail == null || detail.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
+        updateMediaControl();
         expanded = false;
         island.setVisibility(android.view.View.VISIBLE);
         island.setAlpha(1f);
@@ -200,6 +211,15 @@ public class IslandService extends Service {
         contentParams.leftMargin = dp(9);
         island.addView(contentLayout, contentParams);
 
+        mediaControl = new TextView(this);
+        mediaControl.setTextColor(Color.WHITE);
+        mediaControl.setTextSize(17);
+        mediaControl.setGravity(Gravity.CENTER);
+        mediaControl.setPadding(dp(7), 0, dp(5), 0);
+        mediaControl.setVisibility(android.view.View.GONE);
+        mediaControl.setOnClickListener(v -> toggleMediaPlayback());
+        island.addView(mediaControl, new LinearLayout.LayoutParams(dp(34), dp(34)));
+
         titleView = new TextView(this);
         titleView.setTextColor(Color.WHITE);
         titleView.setTextSize(13);
@@ -234,6 +254,32 @@ public class IslandService extends Service {
         island.setVisibility(android.view.View.GONE);
         wm.addView(island, params);
         applyDimensions();
+    }
+
+    private void updateMediaControl() {
+        if (mediaControl == null) return;
+        boolean show = "music".equals(currentType) && mediaController != null;
+        mediaControl.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
+        if (show) refreshMediaIcon();
+    }
+
+    private void refreshMediaIcon() {
+        if (mediaControl == null || mediaController == null) return;
+        PlaybackState state = mediaController.getPlaybackState();
+        boolean playing = state != null && state.getState() == PlaybackState.STATE_PLAYING;
+        mediaControl.setText(playing ? "Ⅱ" : "▶");
+        mediaControl.setContentDescription(playing ? "暂停播放" : "继续播放");
+    }
+
+    private void toggleMediaPlayback() {
+        if (mediaController == null) return;
+        PlaybackState state = mediaController.getPlaybackState();
+        boolean playing = state != null && state.getState() == PlaybackState.STATE_PLAYING;
+        try {
+            if (playing) mediaController.getTransportControls().pause();
+            else mediaController.getTransportControls().play();
+        } catch (Exception ignored) {}
+        mediaControl.postDelayed(this::refreshMediaIcon, 300);
     }
 
     private void animateWidth(int from, int to, long duration, Runnable endAction) {
