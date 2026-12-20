@@ -28,6 +28,7 @@ public class IslandService extends Service {
     public static final String EXTRA_LENGTH = "island_length";
     public static final String EXTRA_TITLE = "event_title";
     public static final String EXTRA_TEXT = "event_text";
+    public static final String EXTRA_TYPE = "event_type";
 
     private WindowManager wm;
     private LinearLayout island;
@@ -38,6 +39,7 @@ public class IslandService extends Service {
     private GradientDrawable islandBackground;
     private int islandSize = 100, islandLength = 190;
     private boolean expanded = false;
+    private String currentType = "notification";
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable dismiss = () -> hideIsland();
 
@@ -45,7 +47,7 @@ public class IslandService extends Service {
         @Override public void onReceive(Context c, Intent i) {
             if (Intent.ACTION_POWER_CONNECTED.equals(i.getAction())) {
                 int level = getBatteryLevel();
-                showEvent("正在充电", level >= 0 ? "电量 " + level + "%" : "已连接电源", 4500);
+                showEvent("正在充电", level >= 0 ? "电量 " + level + "%" : "已连接电源", 4500, "battery");
             } else if (Intent.ACTION_POWER_DISCONNECTED.equals(i.getAction())) {
                 if (island != null && titleView != null
                         && "正在充电".contentEquals(titleView.getText())) {
@@ -91,8 +93,10 @@ public class IslandService extends Service {
             if (ACTION_SHOW.equals(intent.getAction())) {
                 String title = intent.getStringExtra(EXTRA_TITLE);
                 String body = intent.getStringExtra(EXTRA_TEXT);
+                String type = intent.getStringExtra(EXTRA_TYPE);
                 showEvent(title == null || title.trim().isEmpty() ? "新通知" : title,
-                    body == null ? "" : body, 5000);
+                    body == null ? "" : body, 5000,
+                    type == null ? "notification" : type);
             }
         }
         return START_STICKY;
@@ -119,11 +123,29 @@ public class IslandService extends Service {
     }
 
     private void showEvent(String title, String detail, long duration) {
+        showEvent(title, detail, duration, "notification");
+    }
+
+    private void showEvent(String title, String detail, long duration, String type) {
+        currentType = type == null ? "notification" : type;
         handler.removeCallbacks(dismiss);
         if (island == null) createIsland();
         if (widthAnimator != null) widthAnimator.cancel();
         titleView.setText(title);
         detailView.setText(detail);
+        if ("music".equals(currentType)) {
+            iconView.setText("♫");
+            iconView.setTextColor(0xFFFFFFFF);
+        } else if ("call".equals(currentType)) {
+            iconView.setText("☎");
+            iconView.setTextColor(0xFF35D66F);
+        } else if ("battery".equals(currentType)) {
+            iconView.setText("⚡");
+            iconView.setTextColor(0xFF35D66F);
+        } else {
+            iconView.setText("●");
+            iconView.setTextColor(0xFFFFFFFF);
+        }
         detailView.setVisibility(detail == null || detail.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
         expanded = false;
         island.setVisibility(android.view.View.VISIBLE);
@@ -159,8 +181,8 @@ public class IslandService extends Service {
                 oldLeft, oldTop, oldRight, oldBottom) -> updateCornerRadius());
 
         iconView = new TextView(this);
-        iconView.setText("⚡");
-        iconView.setTextColor(0xFF35D66F);
+        iconView.setText("●");
+        iconView.setTextColor(Color.WHITE);
         iconView.setTextSize(19);
         iconView.setGravity(Gravity.CENTER);
         GradientDrawable iconBg = new GradientDrawable();
